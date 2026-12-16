@@ -15,6 +15,7 @@
 #include <cctype>
 #include <algorithm>
 #include <fstream>
+#include <memory>
 #include <random>
 
 #ifndef __has_include
@@ -91,15 +92,8 @@ static void run_bench(ThreadInfo& thread) {
 
     clearTT();
 
-    g_butterflyHistory.clear();
-    g_killerMoves.clear();
-    g_counterMoves.clear();
-    g_captureHistory.clear();
-    g_contHist1ply.clear();
-    g_contHist2ply.clear();
-    g_correctionHistory.clear();
-    g_pawnCorrectionHistory.clear();
-    g_materialCorrectionHistory.clear();
+    thread.history->clear();
+    smpClearHelpers();
 
     g_silent = true;
 
@@ -400,10 +394,12 @@ static bool process_command(const std::string& line, chess::Board& board, Thread
     std::string command = tokens[0];
 
     if (command == "uci") {
-        std::cout << "id name Kociolek-2.3" << std::endl;
+        std::cout << "id name Kociolek-2.3-DEV" << std::endl;
         std::cout << "id author Kociol" << std::endl;
         std::cout << "option name Hash type spin default 256 min 1 max 1024" << std::endl;
-        std::cout << "option name Threads type spin default 1 min 1 max 1" << std::endl;
+        std::cout << "option name Threads type spin default 1 min 1 max 512" << std::endl;
+        std::cout << "option name SMPBestThread type spin default 0 min 0 max 2" << std::endl;
+        std::cout << "option name SMPSkipMode type spin default 0 min 0 max 2" << std::endl;
         std::cout << "option name EvalFile type string default " << EVALFILE << std::endl;
         std::cout << "option name PolicyFile type string default " << POLICYFILE << std::endl;
         std::cout << "option name PolicyFileSmall type string default " << POLICYFILE_SMALL << std::endl;
@@ -415,6 +411,13 @@ static bool process_command(const std::string& line, chess::Board& board, Thread
         if (tokens.size() >= 5 && tokens[1] == "name" && tokens[2] == "Hash" && tokens[3] == "value") {
             int mb = std::stoi(tokens[4]);
             initTT(mb);
+        } else if (tokens.size() >= 5 && tokens[1] == "name" && tokens[2] == "Threads" && tokens[3] == "value") {
+            g_threads = std::max(1, std::min(512, std::stoi(tokens[4])));
+            smpSetThreads(g_threads);
+        } else if (tokens.size() >= 5 && tokens[1] == "name" && tokens[2] == "SMPBestThread" && tokens[3] == "value") {
+            g_smpBestThread = std::max(0, std::min(2, std::stoi(tokens[4])));
+        } else if (tokens.size() >= 5 && tokens[1] == "name" && tokens[2] == "SMPSkipMode" && tokens[3] == "value") {
+            g_smpSkipMode = std::max(0, std::min(2, std::stoi(tokens[4])));
         } else if (tokens.size() >= 5 && tokens[1] == "name" && tokens[2] == "EvalFile" && tokens[3] == "value") {
             std::string path;
 
@@ -505,15 +508,8 @@ static bool process_command(const std::string& line, chess::Board& board, Thread
 
         clearTT();
 
-        g_butterflyHistory.clear();
-        g_killerMoves.clear();
-        g_counterMoves.clear();
-        g_captureHistory.clear();
-        g_contHist1ply.clear();
-        g_contHist2ply.clear();
-        g_correctionHistory.clear();
-        g_pawnCorrectionHistory.clear();
-        g_materialCorrectionHistory.clear();
+        thread.history->clear();
+        smpClearHelpers();
     } else if (command == "position") {
         size_t moves_idx = 0;
 
@@ -547,7 +543,7 @@ static bool process_command(const std::string& line, chess::Board& board, Thread
 
         thread.accumulatorStack.resetAccumulators(board);
     } else if (command == "go") {
-        int wtime = 0, btime = 0, winc = 0, binc = 0, movestogo = 30;
+        int wtime = 0, btime = 0, winc = 0, binc = 0, movestogo = 0;
         int depth = 99;
         int movetime = -1;
         int64_t nodes = 0;
@@ -671,7 +667,9 @@ static bool process_command(const std::string& line, chess::Board& board, Thread
 
 void uci_loop(int argc, char* argv[]) {
     chess::Board board;
-    ThreadInfo thread;
+    // The thread info holds a large NNUE accumulator, keep it off the stack.
+    std::unique_ptr<ThreadInfo> threadPtr = std::make_unique<ThreadInfo>();
+    ThreadInfo& thread = *threadPtr;
 
     initZobrist();
     initLMR();
@@ -742,6 +740,7 @@ void uci_loop(int argc, char* argv[]) {
             }
         }
 
+        smpShutdown();
         delete[] tt;
         return;
     }
@@ -753,5 +752,6 @@ void uci_loop(int argc, char* argv[]) {
             break;
     }
 
+    smpShutdown();
     delete[] tt;
 }

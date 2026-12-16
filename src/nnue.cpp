@@ -10,7 +10,6 @@
 
 NNUE g_nnue;
 
-// Helper to find a king square on the board
 static inline chess::Square getKingSq(const chess::Board& board, chess::Color c) {
     for (int i = 0; i < 64; ++i) {
         chess::Square sq(i);
@@ -22,9 +21,7 @@ static inline chess::Square getKingSq(const chess::Board& board, chess::Color c)
     return chess::Square(0);
 }
 
-// ============================================================================
 // Activation Functions
-// ============================================================================
 i16 NNUE::ReLU(const i16 x) {
     return (x < 0) ? 0 : x;
 }
@@ -40,18 +37,14 @@ i32 NNUE::SCReLU(const i16 x) {
     return clamped * clamped;
 }
 
-// ============================================================================
 // Material Bucket Calculation
-// ============================================================================
 usize NNUE::getMaterialBucket(const chess::Board& board) {
     constexpr usize divisor = 32 / OUTPUT_BUCKETS;
     const int pieceCount = board.occ().count();
     return static_cast<usize>((pieceCount - 2) / divisor);
 }
 
-// ============================================================================
 // Vectorized SCReLU Forward Pass
-// ============================================================================
 #if defined(__x86_64__) || defined(__amd64__) || (defined(_WIN64) && (defined(_M_X64) || defined(_M_AMD64)))
 #include <immintrin.h>
 
@@ -163,16 +156,14 @@ i32 NNUE::vectorizedSCReLU(const Accumulator& stm, const Accumulator& nstm, usiz
 }
 #endif
 
-// ============================================================================
 // Feature Index Calculation
-// ============================================================================
 usize NNUE::feature(chess::Color perspective, chess::Color color, chess::PieceType piece, chess::Square square, chess::Square wk, chess::Square bk) {
     const int colorIndex = (perspective == color) ? 0 : 1;
     
-    // Vertical mirroring for Black's perspective (standard)
+    // Vertical mirroring for Black's perspective.
     int sq_idx = (perspective == chess::Color::BLACK) ? (square.index() ^ 56) : square.index();
     
-    // Horizontal mirroring: If the perspective's king is on files E, F, G, H (index % 8 > 3), mirror horizontally
+    // Mirror horizontally when the king is on files E-H.
     chess::Square ksq = (perspective == chess::Color::WHITE) ? wk : bk;
     if ((ksq.index() % 8) > 3) {
         sq_idx ^= 7;
@@ -181,9 +172,7 @@ usize NNUE::feature(chess::Color perspective, chess::Color color, chess::PieceTy
     return colorIndex * 384 + static_cast<int>(piece) * 64 + sq_idx;
 }
 
-// ============================================================================
 // Network Loading
-// ============================================================================
 void NNUE::loadNetwork(const std::string& filepath) {
     std::ifstream stream(filepath, std::ios::binary);
     if (!stream.is_open()) {
@@ -208,7 +197,7 @@ void NNUE::loadNetwork(const std::string& filepath) {
     stream.read(reinterpret_cast<char*>(hiddenLayerBias.data()), hiddenLayerBias.size() * sizeof(i16));
     std::cout << "After hiddenLayerBias, position: " << stream.tellg() << std::endl;
 
-    // Load weightsToOut - bucket by bucket!
+    // Load output weights by bucket.
     for (usize bucket = 0; bucket < OUTPUT_BUCKETS; ++bucket) {
         stream.read(reinterpret_cast<char*>(weightsToOut[bucket].data()),
                     weightsToOut[bucket].size() * sizeof(i16));
@@ -233,9 +222,7 @@ void NNUE::loadNetwork(const std::string& filepath) {
     }
 }
 
-// ============================================================================
 // Forward Pass
-// ============================================================================
 int NNUE::forwardPass(const chess::Board* board, const AccumulatorPair& accumulators) {
     const usize outputBucket = getMaterialBucket(*board);
     const bool isWhiteSTM = board->sideToMove() == chess::Color::WHITE;
@@ -251,17 +238,13 @@ int NNUE::forwardPass(const chess::Board* board, const AccumulatorPair& accumula
     return static_cast<int>((eval * EVAL_SCALE) / (static_cast<i64>(QA) * QB));
 }
 
-// ============================================================================
 // Evaluate
-// ============================================================================
 i16 NNUE::evaluate(const chess::Board& board, ThreadInfo& thisThread) {
     const int eval = g_nnue.forwardPass(&board, thisThread.accumulatorStack.current());
     return std::clamp(eval, Search::TB_MATED_IN_MAX_PLY, Search::TB_MATE_IN_MAX_PLY);
 }
 
-// ============================================================================
 // Accumulator Updates
-// ============================================================================
 void AccumulatorPair::add_piece(const chess::Piece& p, const chess::Square& sq, chess::Square wk, chess::Square bk) {
     if (p == chess::Piece::NONE) return;
     const usize featureW = NNUE::feature(chess::Color::WHITE, p.color(), p.type(), sq, wk, bk);

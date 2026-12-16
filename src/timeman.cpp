@@ -11,6 +11,7 @@ void TimeManager::init(int time_ms, int inc_ms, int mtg, int fixed_movetime, int
     node_limit = 0;
     node_counter = nullptr;
     policy_scale = 1.0;          // reset every search
+    search_tm_scale = 1.0;       // reset every search
     start_time = std::chrono::high_resolution_clock::now();
 
     if (movetime_ms > 0) {
@@ -43,15 +44,18 @@ void TimeManager::init(int time_ms, int inc_ms, int mtg, int fixed_movetime, int
     hard_limit_ms = std::max(soft_limit_ms, std::min(base_time * 5, available * 3 / 5));
 }
 
-void TimeManager::set_node_limit(int64_t nodes, const uint64_t* counter) {
+void TimeManager::set_node_limit(int64_t nodes, const std::atomic<uint64_t>* counter) {
     node_limit = nodes;
     node_counter = counter;
 }
 
 void TimeManager::set_policy_time_scale(double scale) {
-    // Bound so a single weird position can't blow the clock or starve us.
-    // Only useful when soft < hard (clock games); ignored otherwise.
+    // Bound per-move time.
     policy_scale = std::clamp(scale, 0.70, 1.60);
+}
+
+void TimeManager::set_search_tm_scale(double scale) {
+    search_tm_scale = std::clamp(scale, 0.50, 2.25);
 }
 
 int64_t TimeManager::elapsed_ms() const {
@@ -59,19 +63,29 @@ int64_t TimeManager::elapsed_ms() const {
     return std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time).count();
 }
 
-bool TimeManager::should_stop() const {
-    if (node_limit > 0 && node_counter && *node_counter >= static_cast<uint64_t>(node_limit)) {
+bool TimeManager::should_stop(uint64_t nodes) const {
+    if (abort_search.load(std::memory_order_relaxed))
+        return true;
+
+    // Check the node limit every node.
+    if (node_limit > 0 && node_counter &&
+        node_counter->load(std::memory_order_relaxed) >= static_cast<uint64_t>(node_limit)) {
         return true;
     }
-    return elapsed_ms() >= hard_limit_ms;
+
+    // Check the clock periodically.
+    if ((nodes & 2047) == 0)
+        return elapsed_ms() >= hard_limit_ms;
+
+    return false;
 }
 
 bool TimeManager::should_continue_depth(int /*depth*/, double last_depth_ms) const {
-    if (node_limit > 0) return !should_stop();
+    if (node_limit > 0) return !should_stop(0);
 
     int64_t elapsed = elapsed_ms();
 
-    double adjusted_soft = soft_limit_ms * stability_factor() * policy_scale;
+    double adjusted_soft = soft_limit_ms * stability_factor() * policy_scale * search_tm_scale;
     if (elapsed >= adjusted_soft) return false;
 
     double estimated_next = last_depth_ms * 2.5;

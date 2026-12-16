@@ -9,9 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-// ============================================================================
 // Matches monty/bullet policy trainer (inputs.rs + model.rs)
-// ============================================================================
 
 constexpr int POLICY_PLANE       = 768;
 constexpr int POLICY_INPUT_SIZE  = POLICY_PLANE * 4; // 3072
@@ -38,25 +36,21 @@ constexpr int POLICY_ROOT_LMR_TOP       = 3;
 constexpr int POLICY_QUIET_WEIGHT  = 1024;
 constexpr int POLICY_MIN_DEPTH     = 6;
 
-// ============================================================================
 // Policy-disagreement time management
-// ============================================================================
 
 constexpr int    POLICY_TM_MIN_DEPTH    = 6;
-constexpr float  POLICY_TM_AGREE_CONF   = 0.35f;
 constexpr float  POLICY_TM_UNCERTAIN    = 0.18f;
 
-constexpr double POLICY_TM_DISAGREE     = 1.35;
-constexpr double POLICY_TM_UNCERTAIN_S  = 1.25;
-constexpr double POLICY_TM_AGREE_S      = 0.88;
+constexpr float  POLICY_TM_AGREE_CONF   = 0.80f;
+constexpr double POLICY_TM_DISAGREE     = 1.00;
+constexpr double POLICY_TM_AGREE_S      = 0.90;
+constexpr double POLICY_TM_UNCERTAIN_S  = 1.20;
 
 constexpr float  POLICY_TM_ENTROPY_GATE = 0.80f;
 
 constexpr float POLICY_REL_NONE = -1000.0f;
 
-// ============================================================================
 // RootPolicy
-// ============================================================================
 
 struct RootPolicy {
     bool ok = false;
@@ -114,9 +108,7 @@ struct RootPolicy {
     }
 };
 
-// ============================================================================
 // PolicyNetT
-// ============================================================================
 
 template <int Hidden_>
 struct PolicyNetT {
@@ -195,11 +187,10 @@ using PolicyNetSmall = PolicyNetT<POLICY_SMALL_HL>;
 extern PolicyNet      g_policy;
 extern PolicyNetSmall g_policy_small;
 
-// ============================================================================
 // Root policy computation
-// ============================================================================
 
 inline bool policyQuietLocal(const chess::Board& board, const chess::Move& m) {
+    if (m.typeOf() == chess::Move::CASTLING) return false;
     if (m.typeOf() == chess::Move::PROMOTION) return false;
     if (m.typeOf() == chess::Move::ENPASSANT) return false;
     if (board.at(m.to()) != chess::Piece::NONE) return false;

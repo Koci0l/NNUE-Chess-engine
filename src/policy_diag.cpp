@@ -13,9 +13,7 @@
 #include <string>
 #include <vector>
 
-// ============================================================================
-// Diverse FENs (openings + middlegames + some endgames)
-// ============================================================================
+// FENs (openings + middlegames + some endgames)
 
 static const char* kPolicyBenchFens[] = {
     // Openings
@@ -70,9 +68,7 @@ static const char* kPolicyBenchFens[] = {
 static constexpr int kNumBenchFens =
     static_cast<int>(sizeof(kPolicyBenchFens) / sizeof(kPolicyBenchFens[0]));
 
-// ============================================================================
 // Rank helpers
-// ============================================================================
 
 bool policyRankLegalMoves(const chess::Board& board,
                           const chess::Movelist& legal,
@@ -106,26 +102,13 @@ void runPolicyDebug(const chess::Board& board, int topN) {
     g_policy.debugPosition(board, topN);
 }
 
-// ============================================================================
 // Soft state reset between FENs (avoid TT/history leaking between positions)
-// ============================================================================
 
 static void softResetSearchState() {
     advanceTTGeneration();
-    // Optional harder isolation — uncomment if ranks look sticky across FENs:
-    // clearTT();
-    // g_butterflyHistory.clear();
-    // g_killerMoves.clear();
-    // g_counterMoves.clear();
-    // g_captureHistory.clear();
-    // g_contHist1ply.clear();
-    // g_contHist2ply.clear();
-    // g_correctionHistory.clear();
 }
 
-// ============================================================================
 // One position
-// ============================================================================
 
 struct HitRow {
     std::string fen;
@@ -215,9 +198,7 @@ static HitRow evaluateOnePosition(const char* fen,
     return row;
 }
 
-// ============================================================================
 // Public bench
-// ============================================================================
 
 void runPolicyHitBench(int search_depth, int64_t search_nodes, ThreadInfo& thread) {
     if (!g_policy.loaded) {

@@ -2,11 +2,45 @@
 #include "types.h"
 #include <cstring>
 #include <iostream>
+#include <atomic>
+#include <thread>
 
 TTEntry* tt = nullptr;
 size_t TT_SIZE = 1 << 20;
 size_t TT_MASK = TT_SIZE - 1;
-uint8_t current_generation = 0; // NEW
+uint8_t current_generation = 0;
+
+// Lock striping.
+namespace {
+
+constexpr size_t TT_LOCK_STRIPES = 4096;
+
+class alignas(64) SpinLock {
+public:
+    void lock() {
+        while (m_flag.test_and_set(std::memory_order_acquire)) {
+            for (int i = 0; i < 64; ++i) {
+                if (!m_flag.test_and_set(std::memory_order_acquire)) return;
+                std::this_thread::yield();
+            }
+        }
+    }
+
+    void unlock() {
+        m_flag.clear(std::memory_order_release);
+    }
+
+private:
+    std::atomic_flag m_flag = ATOMIC_FLAG_INIT;
+};
+
+SpinLock g_ttLocks[TT_LOCK_STRIPES];
+
+inline SpinLock& ttLock(size_t index) {
+    return g_ttLocks[index & (TT_LOCK_STRIPES - 1)];
+}
+
+} // namespace
 
 void initTT(size_t mb) {
     size_t bytes = mb * 1024ULL * 1024ULL;
@@ -41,6 +75,9 @@ void storeTT(uint64_t key, int depth, int score, chess::Move best_move,
              TTFlag flag, int ply_from_root, bool pv) {
     if (!tt) return;
     size_t index = key & TT_MASK;
+    SpinLock& lock = ttLock(index);
+    lock.lock();
+
     TTEntry& entry = tt[index];
 
     int stored_score = score;
@@ -69,13 +106,15 @@ void storeTT(uint64_t key, int depth, int score, chess::Move best_move,
 
     if (replace) {
         entry.key = key;
-        entry.depth = static_cast<int8_t>(depth); // FIX: was int16_t cast
+        entry.depth = static_cast<int8_t>(depth);
         entry.score = static_cast<int16_t>(stored_score);
         entry.best_move = move_to_store;
         entry.flag = flag;
         entry.pv = pv;
         entry.generation = current_generation;
     }
+
+    lock.unlock();
 }
 
 bool probeTT(uint64_t key, int depth, int alpha, int beta, int& score,
@@ -86,9 +125,13 @@ bool probeTT(uint64_t key, int depth, int alpha, int beta, int& score,
         return false;
     }
     size_t index = key & TT_MASK;
+    SpinLock& lock = ttLock(index);
+    lock.lock();
+
     const TTEntry& entry = tt[index];
 
     if (entry.key != key) {
+        lock.unlock();
         tt_move = chess::Move();
         tt_pv = false;
         return false;
@@ -96,6 +139,8 @@ bool probeTT(uint64_t key, int depth, int alpha, int beta, int& score,
 
     tt_move = chess::Move(entry.best_move); // Convert back to chess::Move
     tt_pv = entry.pv;
+
+    bool hit = false;
 
     if (entry.depth >= depth) {
         int retrieved_score = entry.score;
@@ -107,24 +152,30 @@ bool probeTT(uint64_t key, int depth, int alpha, int beta, int& score,
 
         if (entry.flag == TT_EXACT) {
             score = retrieved_score;
-            return true;
-        }
-        if (entry.flag == TT_LOWER && retrieved_score >= beta) {
+            hit = true;
+        } else if (entry.flag == TT_LOWER && retrieved_score >= beta) {
             score = beta;
-            return true;
-        }
-        if (entry.flag == TT_UPPER && retrieved_score <= alpha) {
+            hit = true;
+        } else if (entry.flag == TT_UPPER && retrieved_score <= alpha) {
             score = alpha;
-            return true;
+            hit = true;
         }
     }
-    return false;
+
+    lock.unlock();
+    return hit;
 }
 
 bool peekTT(uint64_t key, TTEntry& out) {
     if (!tt) return false;
-    const TTEntry& e = tt[key & TT_MASK];
-    if (e.key != key) return false;
-    out = e;
-    return true;
+    size_t index = key & TT_MASK;
+    SpinLock& lock = ttLock(index);
+    lock.lock();
+
+    const TTEntry& e = tt[index];
+    bool hit = (e.key == key);
+    if (hit) out = e;
+
+    lock.unlock();
+    return hit;
 }

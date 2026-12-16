@@ -75,7 +75,9 @@ namespace {
 bool see_ge(const Board& board, const Move& move, int threshold) {
     if (move == Move()) return false;
     if (board.at(move.from()) == Piece::NONE) return false;
-    
+    // Castling is quiet; no capture exchange is needed.
+    if (move.typeOf() == Move::CASTLING) return 0 >= threshold;
+
     int score = gain(board, move) - threshold;
     if (score < 0) return false;
     
@@ -115,7 +117,7 @@ bool see_ge(const Board& board, const Move& move, int threshold) {
         next = popLeastValuable(board, occupancy, ourAttackers, us);
         if (next == PieceType::NONE) break;
         
-        // 🚀 Update X-Ray attacks using O(1) Magic Bitboards
+        // Update X-ray attacks.
         if (next == PieceType::PAWN || next == PieceType::BISHOP || next == PieceType::QUEEN) {
             attackers |= attacks::bishop(square, occupancy) & bishops;
         }

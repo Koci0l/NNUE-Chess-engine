@@ -2,7 +2,11 @@
 
 #include "config.h"
 #include "accumulator.h"
+#include "history.h"
 #include "chess.hpp"
+
+#include <atomic>
+#include <memory>
 
 // Forward declarations
 struct TimeManager;
@@ -12,7 +16,10 @@ struct SearchStack;
 // ThreadInfo definition
 struct ThreadInfo {
     AccumulatorStack accumulatorStack;
-    
+
+    // Per-thread history tables.
+    std::unique_ptr<HistoryTables> history = std::make_unique<HistoryTables>();
+
     void reset(const chess::Board& board) {
         accumulatorStack.resetAccumulators(board);
     }
@@ -20,7 +27,6 @@ struct ThreadInfo {
 
 // Constants
 constexpr int MATE_SCORE = 30000;
-constexpr int MAX_PLY = 100;
 constexpr int CONTEMPT = 0;
 
 // Utility functions
@@ -35,7 +41,9 @@ inline int pieceValue(chess::PieceType pt) {
 }
 
 inline bool isQuietMove(const chess::Board& board, const chess::Move& move) {
-    return board.at(move.to()) == chess::Piece::NONE &&
+    // Castling is quiet; its destination holds the rook.
+    return move.typeOf() != chess::Move::CASTLING &&
+           board.at(move.to()) == chess::Piece::NONE &&
            move.typeOf() != chess::Move::PROMOTION &&
            move.typeOf() != chess::Move::ENPASSANT;
 }
@@ -59,8 +67,23 @@ struct ScoredMove {
 struct SearchStats {
     uint64_t nodes = 0;
     bool stopped = false;
-    void reset() { 
-        nodes = 0; stopped = false; 
+
+    // Shared node count.
+    std::atomic<uint64_t>* sharedNodes = nullptr;
+    uint64_t flushedNodes = 0;
+
+    // Shared abort flag.
+    const std::atomic<bool>* abortFlag = nullptr;
+
+    void addNode() {
+        ++nodes;
+        if (sharedNodes) sharedNodes->fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void flushNodes() { }
+
+    void reset() {
+        nodes = 0; stopped = false; flushedNodes = 0;
     }
 };
 

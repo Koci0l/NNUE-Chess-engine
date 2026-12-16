@@ -10,11 +10,14 @@ struct MovePickerContext {
     int ply;
     const SearchStack* ss;
     uint64_t pawn_key;
+    // History tables of the thread that owns this search.
+    const HistoryTables* hist = nullptr;
 
     MovePickerContext(chess::Move tt, chess::Move cm, chess::Color stm,
-                      int ply_, const SearchStack* stack, uint64_t pk = 0)
+                      int ply_, const SearchStack* stack, uint64_t pk = 0,
+                      const HistoryTables* hist_ = nullptr)
         : tt_move(tt), counter_move(cm), side_to_move(stm),
-          ply(ply_), ss(stack), pawn_key(pk) {}
+          ply(ply_), ss(stack), pawn_key(pk), hist(hist_) {}
 };
 
 enum class MovePickStage {
@@ -38,11 +41,11 @@ public:
     chess::Move next(bool& is_quiet_out);
     int lastScore() const { return m_last_score; }
 
-    // FIX-3: Allow search to skip remaining quiets without killing bad captures.
-    // Call this instead of `break` when LMP triggers.
+    // Skip remaining quiets without skipping bad captures.
     void skipQuiets() {
-        if (m_stage == MovePickStage::GENERATE_QUIETS ||
-            m_stage == MovePickStage::QUIETS) {
+        m_skip_quiets = true;
+        if (m_stage >= MovePickStage::KILLER_1 &&
+            m_stage <= MovePickStage::QUIETS) {
             m_stage = MovePickStage::BAD_CAPTURES;
         }
     }
@@ -71,13 +74,13 @@ private:
 
     int m_last_score = 0;
 
-    // FIX (Tier 2 speed): removed dead m_returned[512] / wasReturned / markReturned
-
     chess::Movelist m_all_legal;
     bool m_legal_generated = false;
+    int m_in_check = -1;
 
     void ensureLegal();
     bool isValid(const chess::Move& move) const;
+    bool isMoveLegal(const chess::Move& move);
     int scoreOneCapture(const chess::Move& move);
     int scoreOneQuiet(const chess::Move& move);
     void scoreCaptures();
@@ -93,7 +96,8 @@ enum class QMovePickStage {
 
 class QSearchMovePicker {
 public:
-    QSearchMovePicker(const chess::Board& board, chess::Move tt_move, bool in_check);
+    QSearchMovePicker(const chess::Board& board, chess::Move tt_move, bool in_check,
+                      const HistoryTables* hist = nullptr);
     chess::Move next();
     int lastScore() const { return m_last_score; }
 
@@ -102,6 +106,7 @@ private:
     chess::Move m_tt_move;
     bool m_in_check;
     QMovePickStage m_stage;
+    const HistoryTables* m_hist;
 
     ScoredMove m_moves[256];
     int m_move_count = 0;
@@ -113,6 +118,7 @@ private:
 
     void ensureLegal();
     bool isValid(const chess::Move& move) const;
+    bool isMoveLegal(const chess::Move& move);
     void pickBest(ScoredMove* moves, int start, int end);
     void scoreCaptures();
 };

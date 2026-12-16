@@ -1,7 +1,7 @@
 #pragma once
 
 #include "chess.hpp"
-#include "types.h"
+#include "config.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -50,8 +50,6 @@ private:
 
     int16_t table[PAWN_HASH_SIZE][12][64];
 };
-
-extern PawnHistory g_pawnHistory;
 
 struct ButterflyHistory {
     static constexpr int HISTORY_MAX = 16384;
@@ -220,12 +218,91 @@ struct CorrectionHistory {
     void age();
 };
 
-extern ButterflyHistory g_butterflyHistory;
-extern KillerMoves g_killerMoves;
-extern CounterMoveHistory g_counterMoves;
-extern CaptureHistory g_captureHistory;
-extern ContinuationHistory g_contHist1ply;
-extern ContinuationHistory g_contHist2ply;
-extern CorrectionHistory g_correctionHistory;
-extern CorrectionHistory g_pawnCorrectionHistory;
-extern CorrectionHistory g_materialCorrectionHistory;
+struct CorrectionContinuationHistory {
+    static constexpr int NUM_PIECES = 6;
+    static constexpr int NUM_SQUARES = 64;
+    static constexpr int SCALE = CorrectionHistory::SCALE;
+    static constexpr int MAX = CorrectionHistory::MAX;
+
+    int16_t table[2][NUM_PIECES][NUM_SQUARES][NUM_PIECES][NUM_SQUARES];
+
+    CorrectionContinuationHistory() { clear(); }
+
+    void clear() { std::memset(table, 0, sizeof(table)); }
+
+    int get(chess::Color side,
+            chess::PieceType prev_piece, chess::Square prev_to,
+            chess::PieceType cur_piece, chess::Square cur_to) const {
+        if (prev_piece == chess::PieceType::NONE || cur_piece == chess::PieceType::NONE) return 0;
+        if (prev_to.index() < 0 || prev_to.index() >= NUM_SQUARES) return 0;
+        if (cur_to.index() < 0 || cur_to.index() >= NUM_SQUARES) return 0;
+
+        const int side_idx = static_cast<int>(side);
+        const int prev_piece_idx = static_cast<int>(prev_piece);
+        const int cur_piece_idx = static_cast<int>(cur_piece);
+        return table[side_idx][prev_piece_idx][prev_to.index()]
+                    [cur_piece_idx][cur_to.index()] / SCALE;
+    }
+
+    void update(chess::Color side,
+                chess::PieceType prev_piece, chess::Square prev_to,
+                chess::PieceType cur_piece, chess::Square cur_to,
+                int diff, int depth) {
+        if (prev_piece == chess::PieceType::NONE || cur_piece == chess::PieceType::NONE) return;
+        if (prev_to.index() < 0 || prev_to.index() >= NUM_SQUARES) return;
+        if (cur_to.index() < 0 || cur_to.index() >= NUM_SQUARES) return;
+
+        const int side_idx = static_cast<int>(side);
+        const int prev_piece_idx = static_cast<int>(prev_piece);
+        const int cur_piece_idx = static_cast<int>(cur_piece);
+        int16_t& entry = table[side_idx][prev_piece_idx][prev_to.index()]
+                              [cur_piece_idx][cur_to.index()];
+
+        const int cur = entry;
+        const int bonus = std::clamp((diff * depth) / 8, -4 * SCALE, 4 * SCALE);
+        const int delta = bonus - (cur * std::abs(bonus)) / MAX;
+        const int next = std::clamp(cur + delta, -MAX, MAX);
+        entry = static_cast<int16_t>(next);
+    }
+};
+
+// Per-thread history tables.
+struct HistoryTables {
+    ButterflyHistory    butterfly;
+    KillerMoves         killer;
+    CounterMoveHistory  counter;
+    CaptureHistory      capture;
+    ContinuationHistory contHist1;
+    ContinuationHistory contHist2;
+    CorrectionHistory   correction;
+    CorrectionHistory   pawnCorrection;
+    CorrectionHistory   materialCorrection;
+    CorrectionHistory   majorCorrection[2];
+    CorrectionContinuationHistory correctionContinuation;
+    PawnHistory         pawn;
+
+    void clear() {
+        butterfly.clear();
+        killer.clear();
+        counter.clear();
+        capture.clear();
+        contHist1.clear();
+        contHist2.clear();
+        correction.clear();
+        pawnCorrection.clear();
+        materialCorrection.clear();
+        majorCorrection[0].clear();
+        majorCorrection[1].clear();
+        correctionContinuation.clear();
+        pawn.clear();
+    }
+
+    bool shouldAge() const { return butterfly.should_age(); }
+
+    void age() {
+        butterfly.age();
+        contHist1.age();
+        contHist2.age();
+        correction.age();
+    }
+};

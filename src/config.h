@@ -19,6 +19,9 @@ constexpr i16   QB             = 64;
 constexpr int   EVAL_SCALE     = 400;   
 constexpr usize OUTPUT_BUCKETS = 8;
 
+// Maximum search depth (also bounds the per-thread killer/history tables).
+constexpr int MAX_PLY = 100;
+
 namespace Search {
     constexpr int TB_MATE_IN_MAX_PLY = 32000;
     constexpr int TB_MATED_IN_MAX_PLY = -32000;
