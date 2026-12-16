@@ -1167,7 +1167,9 @@ int alphaBeta(chess::Board& board, int depth, int alpha, int beta, int ply_from_
             if (is_quiet) {
                 thread.history->killer.store(ply_from_root, move);
                 thread.history->counter.update(previous_move, move);
-                int bonus = std::min(1600, 32 * depth * depth);
+                bool failed_low = !in_check && static_eval <= alpha;
+                int bonus_depth = depth + (failed_low ? 1 : 0);
+                int bonus = std::min(1600, 32 * bonus_depth * bonus_depth);
                 thread.history->butterfly.update(side_to_move, move.from(), move.to(), bonus);
 
                 chess::Piece cut_piece = board.at(move.from());
