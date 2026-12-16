@@ -1,6 +1,4 @@
-// ============================================================================
 // policy.cpp
-// ============================================================================
 
 #include "policy.h"
 #include "see.h"
@@ -23,9 +21,7 @@
 PolicyNet      g_policy;
 PolicyNetSmall g_policy_small;
 
-// ============================================================================
 // Bit helpers
-// ============================================================================
 
 static int popcount64(uint64_t x) {
 #if defined(__GNUC__) || defined(__clang__)
@@ -64,9 +60,7 @@ static uint64_t bswap64_local(uint64_t x) {
     return x;
 }
 
-// ============================================================================
 // Destination tables (must match inputs.rs)
-// ============================================================================
 
 static constexpr uint64_t FILE_A = 0x0101010101010101ULL;
 static constexpr uint64_t FILE_H = FILE_A << 7;
@@ -133,9 +127,7 @@ static inline float crelu01(float x) {
 #define POLICY_CASTLE_SEE_FORCE -1
 #endif
 
-// ============================================================================
 // PolicyNetT
-// ============================================================================
 
 template <int HL>
 PolicyNetT<HL>::PolicyNetT() {
@@ -283,9 +275,7 @@ bool PolicyNetT<HL>::load(const std::string& path) {
     return loadFromMemory(buf.data(), buf.size(), path.c_str());
 }
 
-// ============================================================================
 // Board helpers
-// ============================================================================
 
 template <int HL>
 int PolicyNetT<HL>::stmKingIndex(const chess::Board& board) {
@@ -358,9 +348,7 @@ uint64_t PolicyNetT<HL>::attacksBySide(const chess::Board& board, chess::Color s
     return threats;
 }
 
-// ============================================================================
 // Features
-// ============================================================================
 
 template <int HL>
 void PolicyNetT<HL>::collectFeatures(const chess::Board& board,
@@ -418,9 +406,7 @@ void PolicyNetT<HL>::collectFeatures(const chess::Board& board,
     }
 }
 
-// ============================================================================
 // Move index
-// ============================================================================
 
 template <int HL>
 int PolicyNetT<HL>::mapMoveToIndex(const chess::Board& board,
@@ -511,9 +497,7 @@ int PolicyNetT<HL>::mapMoveToIndex(const chess::Board& board,
     return index;
 }
 
-// ============================================================================
 // SIMD helpers
-// ============================================================================
 
 #if POLICY_HAS_AVX2
 static inline float hsum256(__m256 v) {
@@ -528,9 +512,7 @@ static inline float hsum256(__m256 v) {
 }
 #endif // POLICY_HAS_AVX2
 
-// ============================================================================
 // Hidden (2-layer: l0 -> crelu -> pm -> l1 -> crelu -> pm)
-// ============================================================================
 
 template <int HL>
 static void computeHidden(const PolicyNetT<HL>& net,
@@ -659,9 +641,7 @@ static void computeHidden(const PolicyNetT<HL>& net,
 #endif
 }
 
-// ============================================================================
 // Output logit (layer 2)
-// ============================================================================
 
 template <int HL>
 static float logitForMoveIndex(const PolicyNetT<HL>& net, const float* h, int mi) {
@@ -698,20 +678,17 @@ static float logitForMoveIndex(const PolicyNetT<HL>& net, const float* h, int mi
 #endif
 }
 
-// ============================================================================
 // Helpers
-// ============================================================================
 
 static bool isQuietMoveLocal(const chess::Board& board, const chess::Move& m) {
+    if (m.typeOf() == chess::Move::CASTLING) return false;
     if (m.typeOf() == chess::Move::PROMOTION) return false;
     if (m.typeOf() == chess::Move::ENPASSANT) return false;
     if (board.at(m.to()) != chess::Piece::NONE) return false;
     return true;
 }
 
-// ============================================================================
 // Forward
-// ============================================================================
 
 template <int HL>
 bool PolicyNetT<HL>::logitsLegalMoves(const chess::Board& board,
@@ -836,9 +813,7 @@ bool PolicyNetT<HL>::rankLegalQuiets(const chess::Board& board,
     return true;
 }
 
-// ============================================================================
 // Root advice
-// ============================================================================
 
 template <int HL>
 bool PolicyNetT<HL>::rootAdvice(const chess::Board& board,
@@ -893,9 +868,7 @@ bool PolicyNetT<HL>::rootAdvice(const chess::Board& board,
     return true;
 }
 
-// ============================================================================
 // Debug
-// ============================================================================
 
 template <int HL>
 void PolicyNetT<HL>::debugPosition(const chess::Board& board, int topN) const {
@@ -1123,9 +1096,7 @@ void PolicyNetT<HL>::debugMove(const chess::Board& board, const chess::Move& m) 
     std::cout.flush();
 }
 
-// ============================================================================
 // Explicit instantiations
-// ============================================================================
 
 template struct PolicyNetT<POLICY_HL>;
 

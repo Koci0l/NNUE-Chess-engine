@@ -1,16 +1,5 @@
 #include "history.h"
 
-ButterflyHistory g_butterflyHistory;
-KillerMoves g_killerMoves;
-CounterMoveHistory g_counterMoves;
-CaptureHistory g_captureHistory;
-ContinuationHistory g_contHist1ply;
-ContinuationHistory g_contHist2ply;
-CorrectionHistory g_correctionHistory;
-CorrectionHistory g_pawnCorrectionHistory;
-CorrectionHistory g_materialCorrectionHistory;
-PawnHistory g_pawnHistory;
-
 void ButterflyHistory::age() {
     for (int c = 0; c < 2; ++c) {
         for (int i = 0; i < 64; ++i) {

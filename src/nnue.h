@@ -4,7 +4,6 @@
 #include "chess.hpp"
 #include <array>
 #include <string>
-// Include types.h for ThreadInfo
 #include "types.h"
 
 #if defined(AVX512F)
@@ -27,7 +26,6 @@ struct NNUE {
     static i32 SCReLU(const i16 x);
     i32 vectorizedSCReLU(const Accumulator& stm, const Accumulator& nstm, usize bucket);
     
-    // Updated signature to include king squares for Horizontal Mirroring
     static usize feature(chess::Color perspective, chess::Color color, chess::PieceType piece, chess::Square square, chess::Square wk, chess::Square bk);
     
     static usize getMaterialBucket(const chess::Board& board);
